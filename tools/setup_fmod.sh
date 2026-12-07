@@ -7,8 +7,14 @@
 #   dmg: $FMOD_DMG, default ~/Downloads/fmodstudioapi20123mac-installer.dmg
 #   destination: $FMOD_DIR, default build/fmod_api (gitignored; build/fmod is the fmod.dll module dir)
 set -euo pipefail
+# Absolutize a user-given installer path before we cd to the repo root: a relative ./x.dmg would otherwise
+# resolve under the repo, not the caller's cwd.
+_user_dmg=${1:-${FMOD_DMG:-}}
+if [ -n "$_user_dmg" ]; then
+    case "$_user_dmg" in /*) : ;; *) _user_dmg="$PWD/$_user_dmg" ;; esac
+fi
 cd "$(dirname "$0")/.."
-DMG=${1:-${FMOD_DMG:-"$HOME/Downloads/fmodstudioapi20123mac-installer.dmg"}}
+DMG=${_user_dmg:-"$HOME/Downloads/fmodstudioapi20123mac-installer.dmg"}
 DST=${FMOD_DIR:-build/fmod_api}
 [ -f "$DMG" ] || { echo "no FMOD installer at $DMG (download the FMOD Engine for Mac from fmod.com)"; exit 1; }
 mkdir -p "$DST"

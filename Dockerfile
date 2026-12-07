@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1.6
 # Reproducible build image for noitadroid: Linux recompilation (PE -> C -> ARM64) and the Android APK build.
 # Carries NO game data. Large components (the NDK) ship as .tar.xz and are extracted by docker/entrypoint.sh
-# on first run, to keep the published image small (one compressed copy).
+# on first run. gl4es + SDL2 are pre-built (tools/android/deps.sh) and auto-linked into a mounted repo, so
+# `uv run tools/build_all.py` works without a manual deps.sh.
 #
 # Build: docker build -t ghcr.io/ancientcatz/noitadroid:latest .
 # Run:   docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/ancientcatz/noitadroid:latest bash
@@ -9,14 +10,17 @@ ARG NDK_VERSION=29.0.14206865
 ARG SDK_PLATFORM=android-36
 ARG BUILD_TOOLS=36.0.0
 
-# --- stage 1: the Android SDK + NDK (as a .tar.xz) ---
+# --- stage 1: the Android SDK + NDK + pre-built gl4es/SDL2 ---
 FROM ubuntu:24.04 AS sdk
 ARG NDK_VERSION
 ARG SDK_PLATFORM
 ARG BUILD_TOOLS
 ENV DEBIAN_FRONTEND=noninteractive
+# deps.sh needs git/cmake/ninja/clang + the GLES/EGL dev libs (for gl4es-linux); the NDK provides ndk-build.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        wget unzip ca-certificates xz-utils tar zstd openjdk-17-jre-headless && \
+        wget unzip ca-certificates xz-utils tar zstd openjdk-17-jre-headless \
+        git cmake ninja-build clang \
+        libsdl2-dev libgles-dev libegl-dev libgl1-mesa-dev && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /opt
 # Android cmdline-tools -> SDK (the zip extracts cmdline-tools/{bin,lib,...}; move the whole tree into
@@ -32,11 +36,15 @@ ENV ANDROID_HOME=/opt/android-sdk
 ENV PATH="${PATH}:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools"
 RUN yes | sdkmanager --licenses >/dev/null 2>&1 || true && \
     sdkmanager "platform-tools" "platforms;${SDK_PLATFORM}" "build-tools;${BUILD_TOOLS}"
-# The NDK: install via sdkmanager (handles the exact version), then repackage as .tar.xz and remove the
-# extracted copy, so the published image carries one compressed copy (extracted by the entrypoint on first run).
-# Parallel, fast-level xz (-T0 -1): recompressing ~3 GB on one thread at the default -6 takes too long for CI.
-RUN yes | sdkmanager "ndk;${NDK_VERSION}" >/dev/null 2>&1 && \
-    NDK_DIR="/opt/android-sdk/ndk/${NDK_VERSION}" && \
+RUN yes | sdkmanager "ndk;${NDK_VERSION}" >/dev/null 2>&1
+# Pre-build gl4es + SDL2 (tools/android/deps.sh, copied from the build context) while the NDK is extracted.
+# deps.sh cd's to its repo root (dirname/../..), so place it in a minimal tree at /opt/deps-build.
+COPY tools/android/deps.sh /opt/deps-build/tools/android/deps.sh
+RUN mkdir -p /opt/deps-build/.local-deps && \
+    ln -s /opt/android-sdk/ndk/${NDK_VERSION} /opt/deps-build/.local-deps/ndk && \
+    cd /opt/deps-build && tools/android/deps.sh
+# Repackage the NDK as .tar.xz and remove the extracted copy (one compressed copy in the image).
+RUN NDK_DIR="/opt/android-sdk/ndk/${NDK_VERSION}" && \
     mkdir -p /opt/archives && \
     tar --use-compress-program="xz -T0 -1" -cf /opt/archives/ndk.tar.xz \
         -C "$(dirname "$NDK_DIR")" "$(basename "$NDK_DIR")" && \
@@ -51,7 +59,7 @@ LABEL org.opencontainers.image.title="noitadroid build image" \
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         clang lld cmake ninja-build make git innoextract zstd xz-utils unzip zip ca-certificates curl wget \
-        libsdl2-dev libgles-dev libegl-dev libgl1-mesa-dev \
+        libsdl2-dev libgles-dev libegl-dev libgl1-mesa-dev rsync \
         openjdk-17-jdk-headless \
         python3 python3-pip python3-venv && \
     rm -rf /var/lib/apt/lists/*
@@ -59,16 +67,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
     /root/.local/bin/uv python install 3.13
 ENV PATH="/root/.local/bin:${PATH}"
-# Android SDK from stage 1 (already extracted, small enough)
+# Android SDK from stage 1
 COPY --from=sdk /opt/android-sdk /opt/android-sdk
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
 ENV ANDROID_HOME=/opt/android-sdk
 # The NDK lives at its sdkmanager path; the entrypoint extracts ndk.tar.xz here on first run.
 ENV ANDROID_NDK_HOME=/opt/android-sdk/ndk/${NDK_VERSION}
 ENV PATH="${PATH}:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools"
+# Pre-built gl4es + SDL2 (auto-linked into a mounted repo by the entrypoint).
+COPY --from=sdk /opt/deps-build/.local-deps/src /opt/deps/src
+COPY --from=sdk /opt/deps-build/.local-deps/build /opt/deps/build
 # The NDK as a .tar.xz -- the entrypoint extracts it on first run.
 COPY --from=sdk /opt/archives/ndk.tar.xz /opt/archives/ndk.tar.xz
-# The entrypoint: extracts the NDK if needed, exports env, runs the command.
+# The entrypoint: extracts the NDK, links deps into a mounted repo, exports env, runs the command.
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]

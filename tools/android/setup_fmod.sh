@@ -10,6 +10,12 @@
 # none, it signs in to fmod.com with your account (asked for here, sent only to fmod.com, never stored) and
 # downloads 2.01.23. Run that in your own terminal: the password prompt needs one.
 set -euo pipefail
+# Absolutize a user-given archive path before we cd to the repo root: a relative ./x.tar.gz would otherwise
+# resolve under the repo, not the caller's cwd (so "no such file" even when the file is right there).
+_user_archive=${1:-}
+if [ -n "$_user_archive" ]; then
+    case "$_user_archive" in /*) : ;; *) _user_archive="$PWD/$_user_archive" ;; esac
+fi
 cd "$(dirname "$0")/../.."
 VERSION=20123  # 2.01.23
 DEPS=.local-deps
@@ -39,7 +45,7 @@ download() {
 json() { python3 -I -c 'import json, sys; print(json.load(sys.stdin).get(sys.argv[1]) or "")' "$1"; }
 esc() { local s=${1//\\/\\\\}; printf '%s' "${s//\"/\\\"}"; }  # for a quoted value in a curl config
 
-archive=${1:-}
+archive=${_user_archive:-}
 if [ -z "$archive" ]; then
     archive=$(ls -t ~/Downloads/fmodstudioapi201*android.tar.gz "$DEPS"/fmodstudioapi201*android.tar.gz 2>/dev/null | head -1) || true
 fi
