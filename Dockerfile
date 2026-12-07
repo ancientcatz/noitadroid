@@ -19,13 +19,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         wget unzip ca-certificates xz-utils tar zstd openjdk-17-jre-headless && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /opt
-# Android cmdline-tools -> SDK
+# Android cmdline-tools -> SDK (the zip extracts cmdline-tools/{bin,lib,...}; move the whole tree into
+# cmdline-tools/latest, the layout sdkmanager expects).
 RUN wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdtools.zip && \
     unzip -q cmdtools.zip -d /opt/android-sdk && \
-    mv /opt/android-sdk/cmdline-tools/bin /opt/android-sdk/cmdline-tools-tmp && \
+    mv /opt/android-sdk/cmdline-tools /opt/android-sdk/cmdline-tools-tmp && \
     mkdir -p /opt/android-sdk/cmdline-tools/latest && \
-    mv /opt/android-sdk/cmdline-tools-tmp /opt/android-sdk/cmdline-tools/latest/bin && \
-    rmdir /opt/android-sdk/cmdline-tools-tmp 2>/dev/null || true && rm cmdtools.zip
+    mv /opt/android-sdk/cmdline-tools-tmp/* /opt/android-sdk/cmdline-tools/latest/ && \
+    rmdir /opt/android-sdk/cmdline-tools-tmp && rm cmdtools.zip
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
 ENV ANDROID_HOME=/opt/android-sdk
 ENV PATH="${PATH}:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools"
