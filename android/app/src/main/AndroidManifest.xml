@@ -69,7 +69,7 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Exposes the app's own user-data directory (files/: Game/ installations, game/ device-built code,
              fmod/ imported FMOD, save/ when in-tree, logs) as a document tree, so Android's Files app and
-             third-party file managers can browse and manage it -- no root, no MANAGE_EXTERNAL_STORAGE. -->
+             third-party file managers can browse and manage it. No root, no MANAGE_EXTERNAL_STORAGE. -->
         <provider
             android:name=".NoitaDocumentsProvider"
             android:authorities="io.github.zhouwuqi.noitadroid.documents"
