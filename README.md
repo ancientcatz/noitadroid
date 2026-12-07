@@ -191,6 +191,48 @@ More:
 - [docs/README.mina4mac.md](docs/README.mina4mac.md) is mina4mac's README, for the recompiler and the macOS build.
 - The runtime's tests run on the device too: `tools/android/build_tests.sh`, then `tools/android/device_check.sh`.
 
+## Lightweight APK: recompile on a PC, import on the device
+
+Instead of building the game's code on the device (~16 minutes, with the toolchain the public APK carries),
+you can recompile it on a Linux x86_64 PC and import the result into a lightweight APK that has no compiler
+toolchain. This is the recommended path if you have a PC.
+
+**1. On the PC** (Linux x86_64; or the `ghcr.io/ancientcatz/noitadroid:latest` image, which has everything):
+
+```sh
+innoextract --gog -d .local-deps/noita-gog "setup_noita_20250125-1640_(79502).exe"
+export NOITA_DIR=$PWD/.local-deps/noita-gog
+for m in noita msvcp120; do uv run tools/discover.py $m; done   # once
+uv run tools/build_all.py                       # PE -> C (host recompilation)
+uv run tools/android/build_game.py --library --package --no-fmod   # -> dist/noita-android-arm64.zip
+```
+
+The package is `dist/noita-android-arm64.zip` (a `manifest.json` + `libnoita.so`, the recompiled ARM64 game
+code). `--no-fmod` keeps FMOD out of the code link (FMOD is imported separately on the device for sound); drop
+it to link FMOD in. `--checksum` writes a sha256 sidecar; `--package` also writes a `.tar.zst` for host
+distribution. See `docs/build/linux-recompilation.md`.
+
+**2. Build the lightweight APK** (no game code, no toolchain — only SDL2, gl4es/LuaJIT statically linked into
+the imported library, the app, and a small `d8.jar` for FMOD import):
+
+```sh
+uv run tools/android/build_runtime.py --release   # -> build/android-runtime/noitadroid-<version>.apk
+```
+
+**3. On the device**: install the APK, copy the game's **data** (your GOG Noita folder with `noita.exe`,
+`data.wak`, …) to `Internal storage/noitadroid/Noita` as before, transfer the `noita-android-arm64.zip`, open
+noitadroid, and on the first screen choose **Import package…** next to "Game code". The app validates the
+package (architecture, Android API, app interface version, Noita build, ELF) and installs it; then **Start
+Noita**. To switch between imported installations, choose **Switch installation…**.
+
+The package carries only the recompiled **code**; the game **data** still comes from your GOG copy. The APK
+and the package are independently distributable: the APK is public (no game/FMOD code); the package is your
+own recompiled code — don't share it.
+
+**App data access**: the app's own data directory (imported game code, FMOD, logs) is exposed through a
+document provider, so Android's Files app and third-party file managers can browse and manage it without root
+or "All files access". Authority: `io.github.zhouwuqi.noitadroid.documents`.
+
 ## Credits and license
 
 - **mina4mac** by Paul Straw, the recompiler and runtime this port is built on. MIT.

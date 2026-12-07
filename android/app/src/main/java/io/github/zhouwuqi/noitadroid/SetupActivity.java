@@ -187,6 +187,21 @@ public class SetupActivity extends Activity implements NativeBuild.Listener {
             boolean canBuild = check.nativeCode == GameCheck.State.MISSING && !busy;
             first = row(busy ? GameCheck.State.WAITING : check.nativeCode, R.string.native_title, code,
                     canBuild ? R.string.native_action : 0, v -> confirmBuild(null), first);
+        } else if (check.importsNative) {
+            // The lightweight variant: the game's code is imported, not built here.
+            String code = check.nativeCode == GameCheck.State.OK
+                    ? getString(R.string.native_imported_ok, GameCheck.GOG_BUILD)
+                    : getString(R.string.native_imported_missing);
+            boolean canImport = check.nativeCode != GameCheck.State.OK && !busy && !importing;
+            first = row(busy ? GameCheck.State.WAITING : check.nativeCode, R.string.native_title, code,
+                    canImport ? R.string.native_imported_action : 0, v -> pickFile(), first);
+            java.util.List<String> installs = GameInstall.list(this);
+            if (installs.size() > 1 || (installs.size() == 1 && check.nativeCode == GameCheck.State.OK)) {
+                row(GameCheck.State.INFO, R.string.native_installments_title,
+                        getString(R.string.native_installments_hint),
+                        busy || importing ? 0 : R.string.native_imported_switch,
+                        v -> showInstallations(), null);
+            }
         }
 
         String sound;
@@ -304,6 +319,10 @@ public class SetupActivity extends Activity implements NativeBuild.Listener {
             importFmod(uri, name);
             return;
         }
+        if (GameImport.isPackage(name)) {
+            importGame(uri, name);
+            return;
+        }
         boolean installer = name.startsWith(GameCheck.INSTALLER_PREFIX) && name.toLowerCase(java.util.Locale.ROOT).endsWith(".exe");
         boolean exe = name.equalsIgnoreCase("noita.exe");
         if (!installer && !exe) {
@@ -383,6 +402,58 @@ public class SetupActivity extends Activity implements NativeBuild.Listener {
                 }
             });
         }, "fmod").start();
+    }
+
+    // --- game package import (the lightweight variant: GameInstall/GameImport)
+
+    /** Imports a standalone game package (build_game.py --library) the user picked, off the main thread. */
+    private void importGame(Uri uri, String name) {
+        importing = true;
+        message(getString(R.string.gamepkg_importing, name), ACCENT);
+        show();
+        Context app = getApplicationContext();
+        new Thread(() -> {
+            GameImport.Result r;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new java.io.IOException(name);
+                r = GameImport.importFrom(Lang.wrap(app), in);
+            } catch (Exception e) {
+                r = new GameImport.Result(null, e.getMessage() != null ? e.getMessage() : e.toString());
+            }
+            runOnUiThread(() -> {
+                importing = false;
+                if (r.error != null) {
+                    message(getString(R.string.gamepkg_failed, r.error), BAD);
+                } else {
+                    message(getString(R.string.gamepkg_imported, r.version), GOOD);
+                }
+                show();
+            });
+        }, "game-import").start();
+    }
+
+    /** Lists imported installations and lets the user pick the active one. */
+    private void showInstallations() {
+        java.util.List<String> installs = GameInstall.list(this);
+        if (installs.isEmpty()) return;
+        String active = GameInstall.activeKey(this);
+        String[] labels = new String[installs.size()];
+        int checked = -1;
+        for (int i = 0; i < installs.size(); i++) {
+            String v = installs.get(i);
+            labels[i] = v + (v.equals(active) ? "  " + getString(R.string.native_installments_active) : "");
+            if (v.equals(active)) checked = i;
+        }
+        AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(R.string.native_installments_title)
+                .setSingleChoiceItems(labels, checked, (dlg, which) -> {
+                    GameInstall.setActive(this, installs.get(which));
+                    dlg.dismiss();
+                    show();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .create();
+        d.show();
     }
 
     /** A new process (RestartActivity waits for this one to end, then opens this screen again). */

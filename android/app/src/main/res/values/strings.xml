@@ -132,6 +132,28 @@
     <string name="native_old">This version of the app needs the game\'s code built again (about 16 minutes).</string>
     <string name="native_other">It was built from a different copy of the game: build it again from this one.</string>
     <string name="native_action">Build on this device</string>
+    <!-- The lightweight variant: the game's code is imported, not built on the device (GameInstall/GameImport) -->
+    <string name="native_imported_ok">Imported game code, build %1$s. The app runs it instead of building on this device.</string>
+    <string name="native_imported_missing">No game code yet. Import the package you built on a computer (run tools/android/build_game.py --library there, then transfer the .zip to this device).</string>
+    <string name="native_imported_action">Import package…</string>
+    <string name="native_imported_switch">Switch installation…</string>
+    <string name="native_installments_title">Installed game code</string>
+    <string name="native_installments_hint">Tap one to make it the active installation.</string>
+    <string name="native_installments_active">· active</string>
+    <string name="gamepkg_importing">Importing game package %1$s…</string>
+    <string name="gamepkg_imported">Imported game code (build %1$s). It is now the active installation.</string>
+    <string name="gamepkg_failed">Import failed: %1$s</string>
+    <string name="gamepkg_no_manifest">the package has no manifest.json</string>
+    <string name="gamepkg_no_lib">the package has no libnoita.so</string>
+    <string name="gamepkg_bad_manifest">the manifest isn\'t valid JSON</string>
+    <string name="gamepkg_bad_format">manifest format version %1$d isn\'t supported (this app wants 1)</string>
+    <string name="gamepkg_wrong_platform">the package is for platform \"%1$s\", not Android</string>
+    <string name="gamepkg_wrong_arch">the package is for architecture \"%1$s\", not arm64-v8a</string>
+    <string name="gamepkg_min_api">the package needs Android API %1$d; this device has %2$d</string>
+    <string name="gamepkg_abi_mismatch">the package was built for app interface %1$d; this app is %2$d (rebuild the package, or update the app)</string>
+    <string name="gamepkg_wrong_version">the package is for Noita build %1$s; this app wants %2$s</string>
+    <string name="gamepkg_bad_elf">libnoita.so isn\'t a valid Android ARM64 library: %1$s</string>
+    <string name="gamepkg_stage_fail">couldn\'t write the package to the app\'s storage</string>
     <string name="build_confirm_title">Build the game\'s code?</string>
     <string name="build_confirm">The app turns your noita.exe into code for this device. It takes about 16 minutes, and the processor runs at full speed: the device gets hot, so take it out of its case. You can use other apps meanwhile, but don\'t close Noita from the recent apps. If the build stops, the next one goes on where it left off.</string>
     <string name="build_confirm_installer">The app unpacks GOG\'s installer into Internal storage › noitadroid › Noita (about 3 minutes, 1.7 GB), then turns your noita.exe into code for this device (about 16 minutes). The processor runs at full speed: the device gets hot, so take it out of its case. You can use other apps meanwhile, but don\'t close Noita from the recent apps. If it stops, it goes on where it left off.</string>
@@ -161,7 +183,7 @@
     <!-- Files the user picks, FMOD's import, the installer afterwards -->
     <string name="choose_file">Choose file…</string>
     <string name="pick_no_picker">This device has no file picker.</string>
-    <string name="pick_unknown">%1$s isn\'t something the app can use: choose GOG\'s installer (setup_noita_….exe), noita.exe in a game folder, or FMOD\'s Android download.</string>
+    <string name="pick_unknown">%1$s isn\'t something the app can use: choose a game package (.zip from build_game.py --library), GOG\'s installer (setup_noita_….exe), noita.exe in a game folder, or FMOD\'s Android download.</string>
     <string name="pick_no_path">The app can\'t open %1$s from there. Choose it in the storage\'s own folders (Internal storage, or the memory card).</string>
     <string name="files_installer_left">GOG\'s installer is still in %1$s (%2$s); the game doesn\'t need it any more.</string>
     <string name="files_installer_delete">Delete installer</string>

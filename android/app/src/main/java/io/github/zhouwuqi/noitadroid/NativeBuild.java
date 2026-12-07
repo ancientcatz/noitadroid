@@ -35,6 +35,13 @@ final class NativeBuild {
     /** Why the game's code has to be built: nothing there, built for another app version, or for another game. */
     enum Need { NONE, MISSING, OLD, OTHER_GAME }
 
+    /**
+     * The app's native interface version (NoitaActivity's natives, SDL's Java glue, the arguments),
+     * mirrored from tools/android/device_build.py:NATIVE_ABI. A libmain.so/libnoita.so built for a
+     * different value is rejected (the app asks for a rebuild/re-import). Bump both together.
+     */
+    static final int NATIVE_ABI = 4;
+
     private NativeBuild() {
     }
 
@@ -50,6 +57,20 @@ final class NativeBuild {
     /** True for an APK that builds the game's code on the device, rather than having it inside. */
     static boolean onDevice(Properties p) {
         return "device".equals(p.getProperty("native"));
+    }
+
+    /** True for the lightweight APK: the game's code is imported, not built on device or in the APK. */
+    static boolean imported(Properties p) {
+        return "imported".equals(p.getProperty("native"));
+    }
+
+    /** The native interface version the APK expects (from noitadroid.properties, or NATIVE_ABI). */
+    static int nativeAbi(Context c) {
+        try {
+            return Integer.parseInt(properties(c).getProperty("native.abi", String.valueOf(NATIVE_ABI)));
+        } catch (NumberFormatException e) {
+            return NATIVE_ABI;
+        }
     }
 
     static File gameLib(Context c) {

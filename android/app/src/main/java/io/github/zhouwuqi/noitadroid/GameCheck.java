@@ -45,6 +45,8 @@ final class GameCheck {
     /** When the app builds the game's code on the device: why it has to, or NONE. */
     NativeBuild.Need need = NativeBuild.Need.NONE;
     final boolean buildsOnDevice;
+    /** The lightweight variant: the game's code is imported (GameInstall), not built or baked in. */
+    final boolean importsNative;
 
     static File home() {
         return new File(Environment.getExternalStorageDirectory(), "noitadroid");
@@ -65,6 +67,7 @@ final class GameCheck {
     GameCheck(Context context) {
         Properties build = NativeBuild.properties(context);
         buildsOnDevice = NativeBuild.onDevice(build);
+        importsNative = NativeBuild.imported(build);
         gameDir = gameDir(context);
         boolean fmodLibs = new File(context.getApplicationInfo().nativeLibraryDir, "libfmodstudio.so").exists();
         String imported = FmodImport.version(context);  // the user's own FMOD, imported into the app
@@ -74,7 +77,9 @@ final class GameCheck {
         access = Environment.isExternalStorageManager() ? State.OK : State.MISSING;
         if (access != State.OK) {
             files = version = State.WAITING;
-            nativeCode = buildsOnDevice ? State.WAITING : State.OK;
+            // The imported game code lives in app-private storage, so it doesn't need all-files access.
+            nativeCode = buildsOnDevice ? State.WAITING
+                    : importsNative ? (GameInstall.activeLib(context).isFile() ? State.OK : State.MISSING) : State.OK;
             return;
         }
         if (sound != State.OK) fmodArchive = FmodImport.findArchive();
@@ -107,22 +112,30 @@ final class GameCheck {
         } else {
             version = State.WAITING;
         }
-        if (!buildsOnDevice) {
-            nativeCode = State.OK;  // in the APK
-        } else if (files != State.OK || version != State.OK) {
-            nativeCode = State.WAITING;
+        if (buildsOnDevice) {
+            if (files != State.OK || version != State.OK) {
+                nativeCode = State.WAITING;
+            } else {
+                need = NativeBuild.need(context, build);
+                nativeCode = need == NativeBuild.Need.NONE ? State.OK : State.MISSING;
+            }
+        } else if (importsNative) {
+            // The lightweight variant: an imported installation (GameInstall), or none yet.
+            nativeCode = GameInstall.activeLib(context).isFile() ? State.OK : State.MISSING;
         } else {
-            need = NativeBuild.need(context, build);
-            nativeCode = need == NativeBuild.Need.NONE ? State.OK : State.MISSING;
+            nativeCode = State.OK;  // in the APK
         }
     }
 
     /**
      * This app can import FMOD but hasn't yet, so the game would be silent. The setup screen stays up for it, once:
-     * until the user starts the game anyway (setSilent).
+     * until the user starts the game anyway (setSilent). The on-device and imported (lightweight) variants can both
+     * import FMOD (the lightweight one has a bundled d8.jar); the dev variant with the game baked in cannot.
      */
     static boolean canAddSound(Context c) {
-        return NativeBuild.onDevice(NativeBuild.properties(c)) && FmodImport.version(c) == null
+        Properties p = NativeBuild.properties(c);
+        boolean canImport = NativeBuild.onDevice(p) || NativeBuild.imported(p);
+        return canImport && FmodImport.version(c) == null
                 && !new File(c.getApplicationInfo().nativeLibraryDir, "libfmodstudio.so").exists();
     }
 

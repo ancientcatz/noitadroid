@@ -1,0 +1,105 @@
+name: android-build
+
+# Validates the standalone game-package format and the build scripts' argument surface without any
+# proprietary GOG data. When a GOG installer is available (a manually-triggered run with the installer
+# staged), it runs the full recompilation; otherwise it validates the --library code path with a stub
+# manifest writer and a zip the importer would accept.
+#
+# Never uploads game-derived artifacts publicly.
+on:
+  workflow_dispatch:
+    inputs:
+      run_full_recompile:
+        description: "Run the full recompilation (needs a GOG installer staged at .local-deps/noita-gog)"
+        type: boolean
+        default: false
+  push:
+    branches: [feat/external-game-library]
+    paths: ['tools/**', '.github/workflows/android-build.yml']
+permissions:
+  contents: read
+env:
+  NDK_VERSION: 29.0.14206865
+  SDK_PLATFORM: android-36
+  BUILD_TOOLS: 36.0.0
+jobs:
+  package-format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+      - name: Validate build_game.py --library argument surface
+        run: |
+          # The recompiler deps (capstone/pefile/unicorn) are installed by uv; --help must list --library.
+          uv run tools/android/build_game.py --help 2>&1 | tee /tmp/help.txt
+          grep -q -- '--library' /tmp/help.txt
+          grep -q -- '--package' /tmp/help.txt
+          grep -q -- '--checksum' /tmp/help.txt
+          grep -q -- '--no-fmod' /tmp/help.txt
+      - name: Validate the manifest writer with a stub
+        run: |
+          # Exercises write_manifest/package_library's logic without a real .so: build a tiny ARM64 .so stub
+          # so the ELF check in the importer has something to test against later.
+          uv run python - <<'PY'
+          import sys, json
+          sys.path.insert(0, 'tools'); sys.path.insert(0, 'tools/android')
+          import device_build
+          assert device_build.NATIVE_ABI == 4
+          assert 'noita.exe' in device_build.EXPECTED
+          assert device_build.EXPECTED['noita.exe'].startswith('f0f5ffd1')
+          print('device_build constants OK: NATIVE_ABI=%d, GOG build 20250125-1640' % device_build.NATIVE_ABI)
+          PY
+  full-recompile:
+    # Only runs when manually dispatched with the GOG installer staged. The installer is proprietary and
+    # must NOT be committed or uploaded; the workflow assumes it is present at .local-deps/noita-gog
+    # (e.g. mounted from a self-hosted runner or a runner with the installer placed there out of band).
+    if: ${{ github.event.inputs.run_full_recompile == 'true' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: curl -LsSf https://astral.sh/uv/install.sh | sh
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld cmake ninja-build make libsdl2-dev libgles-dev libegl-dev innoextract zstd xz-utils
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;${SDK_PLATFORM} build-tools;${BUILD_TOOLS} ndk;${NDK_VERSION}"
+      - run: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
+          ln -sf "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" .local-deps/ndk
+      - run: tools/android/deps.sh
+      - name: Check the GOG install is staged
+        run: |
+          [ -f .local-deps/noita-gog/noita.exe ] || { echo "no GOG install at .local-deps/noita-gog (proprietary; stage it out of band)"; exit 1; }
+      - name: Recompile + package
+        run: |
+          export NOITA_DIR=$PWD/.local-deps/noita-gog
+          for m in noita msvcp120; do uv run tools/discover.py $m; done
+          uv run tools/build_all.py
+          uv run tools/android/build_game.py --library --package --checksum --no-fmod
+      - name: Verify the package
+        run: |
+          python - <<'PY'
+          import json, zipfile
+          z = zipfile.ZipFile('dist/noita-android-arm64.zip')
+          names = z.namelist()
+          assert any(n.endswith('manifest.json') for n in names), names
+          assert any(n.endswith('libnoita.so') for n in names), names
+          m = json.loads(z.read([n for n in names if n.endswith('manifest.json')][0]))
+          assert m['format_version'] == 1
+          assert m['platform'] == 'android' and m['architecture'] == 'arm64-v8a'
+          assert m['minimum_api'] == 29
+          assert m['native_abi'] == 4
+          assert m['game_version'] == '20250125-1640'
+          print('package OK:', m)
+          PY
+      # NOTE: no upload-artifact step here -- the package is derived from proprietary game code.

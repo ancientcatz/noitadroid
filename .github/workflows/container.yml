@@ -1,0 +1,84 @@
+name: container
+
+# Builds and publishes the reproducible build image to GHCR.
+#   ghcr.io/ancientcatz/noitadroid:{latest,main,sha-<commit>}
+# The image has the full Linux + Android toolchain for recompilation and the APK build, but no game data.
+# Large components (the NDK) ship as .tar.xz and are extracted by the entrypoint on first run.
+on:
+  push:
+    branches: [feat/external-game-library, android]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+jobs:
+  build-and-push:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute tags
+        id: tags
+        run: |
+          IMAGE_LC=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          SHA=sha-$(git rev-parse --short HEAD)
+          TAGS=""
+          if [ "${{ github.ref_name }}" = "feat/external-game-library" ]; then TAGS="$TAGS -t $IMAGE_LC:latest"; fi
+          if [ "${{ github.ref_name }}" = "android" ] || [ "${{ github.ref_name }}" = "main" ]; then TAGS="$TAGS -t $IMAGE_LC:main"; fi
+          TAGS="$TAGS -t $IMAGE_LC:$SHA"
+          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+          echo "image=$IMAGE_LC" >> "$GITHUB_OUTPUT"
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            NDK_VERSION=29.0.14206865
+            SDK_PLATFORM=android-36
+            BUILD_TOOLS=36.0.0
+  verify:
+    # Pulls the image and checks the toolchain is usable (no game data needed).
+    needs: build-and-push
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Pull and verify
+        run: |
+          IMAGE_LC=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          SHA=sha-$(git rev-parse --short HEAD)
+          docker pull "$IMAGE_LC:$SHA"
+          docker run --rm "$IMAGE_LC:$SHA" bash -lc '
+            set -e
+            clang --version | head -1
+            ld.lld --version | head -1
+            cmake --version | head -1
+            ninja --version
+            python3 --version
+            uv --version
+            innoextract --version 2>&1 | head -1
+            java -version 2>&1 | head -1
+            test -d "$ANDROID_NDK_HOME" && echo "NDK present at $ANDROID_NDK_HOME"
+            test -f "$ANDROID_SDK_ROOT/build-tools/36.0.0/d8.jar" && echo "build-tools d8.jar present"
+            ./gradlew --version 2>&1 | head -3
+          '

@@ -9,6 +9,8 @@ their source, a header, the build scripts or the flags changed.
   NOITA_DIR=<GOG install> uv run tools/android/build_game.py [--lto off] [--no-apk]
 """
 import argparse
+import hashlib
+import json
 import multiprocessing as mp
 import os
 import re
@@ -38,6 +40,11 @@ FMOD_LIB = target.DEPS / "fmod/api/core/lib/arm64-v8a"
 FMOD_STUDIO_LIB = target.DEPS / "fmod/api/studio/lib/arm64-v8a"
 LIBCXX = target.NDK / "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
 SDL_USERS = {"gles.c", "android_main.c"}
+# The standalone Android ARM64 game package (tools/android/build_game.py --library).
+GOG_BUILD = "20250125-1640"
+DIST = ROOT / "dist"
+PKG_NAME = "noita-android-arm64"
+LIBNOITA = "libnoita.so"
 
 
 def sources():
@@ -197,14 +204,14 @@ def needed(lib: Path) -> list[str]:
     return [line.split("[")[1].rstrip("]") for line in out.splitlines() if "(NEEDED)" in line]
 
 
-def stage(libmain: Path):
-    """jniLibs: libmain.so, libSDL2.so, FMOD's libraries when present, and libc++_shared.so if one needs it."""
+def stage(libmain: Path, want_fmod: bool = True):
+    """jniLibs: libmain.so, libSDL2.so, FMOD's libraries when present (and wanted), and libc++_shared.so if one needs it."""
     for f in JNI.glob("*.so"):
         if f != libmain:
             f.unlink()
     libs = [libmain, target.DEPS / "build/SDL2/libSDL2.so"]
     fmod = [FMOD_LIB / "libfmod.so", FMOD_STUDIO_LIB / "libfmodstudio.so"]
-    if all(f.exists() for f in fmod):
+    if want_fmod and all(f.exists() for f in fmod):
         libs += fmod
     else:
         print(f"no FMOD in {target.DEPS / 'fmod'}: the game runs silent (runtime/fmod_stub.c)")
@@ -216,10 +223,68 @@ def stage(libmain: Path):
     return sorted(f.name for f in JNI.glob("*.so"))
 
 
+def write_manifest(noita_dir: Path, fmod_staged: bool) -> dict:
+    """The standalone package's manifest (docs/architecture/library-format.md)."""
+    import device_build  # noqa: E402  -- NATIVE_ABI/EXPECTED; device_build imports build_game only lazily
+    info = {name: hashlib.sha256((noita_dir / name).read_bytes()).hexdigest()
+            for name in ("noita.exe", "msvcp120.dll")}
+    for name, want in device_build.EXPECTED.items():
+        if info[name] != want:
+            print(f"WARNING: {name} is not GOG build {GOG_BUILD} (sha256 {info[name][:16]}..., expected {want[:16]}...); "
+                  f"the app will refuse this package")
+    fmod_version = None
+    if fmod_staged:
+        header = target.DEPS / "fmod/api/core/inc/fmod_common.h"
+        if header.exists():
+            v = int(re.search(r"#define FMOD_VERSION\s+0x([0-9a-fA-F]+)", header.read_text()).group(1), 16)
+            fmod_version = f"{v >> 16:x}.{v >> 8 & 0xff:02x}.{v & 0xff:02x}"
+    return {"format_version": 1, "game": "Noita", "game_version": GOG_BUILD, "architecture": "arm64-v8a",
+            "platform": "android", "minimum_api": target.ANDROID_API, "library": LIBNOITA,
+            "native_abi": device_build.NATIVE_ABI, "source": info, "fmod": fmod_version, "extras": []}
+
+
+def package_library(libmain: Path, noita_dir: Path, fmod_staged: bool, want_package: bool, want_checksum: bool):
+    """dist/noita-android-arm64/{libnoita.so, manifest.json}, optionally .tar.zst + .zip + .sha256."""
+    pkg = DIST / PKG_NAME
+    if pkg.exists():
+        shutil.rmtree(pkg)
+    pkg.mkdir(parents=True)
+    lib = pkg / LIBNOITA
+    shutil.copy2(libmain, lib)
+    manifest = write_manifest(noita_dir, fmod_staged)
+    (pkg / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    print(f"{pkg.relative_to(ROOT)}/{LIBNOITA}: {lib.stat().st_size / 1e6:.1f} MB; "
+          f"manifest native_abi={manifest['native_abi']} minimum_api={manifest['minimum_api']} fmod={manifest['fmod']}")
+    if want_checksum:
+        (DIST / f"{PKG_NAME}.sha256").write_text(
+            f"{hashlib.sha256(lib.read_bytes()).hexdigest()}  {PKG_NAME}/{LIBNOITA}\n"
+            f"{hashlib.sha256((pkg / 'manifest.json').read_bytes()).hexdigest()}  {PKG_NAME}/manifest.json\n")
+        print(f"{DIST.relative_to(ROOT)}/{PKG_NAME}.sha256")
+    if want_package:
+        import zipfile as _zf
+        tar = DIST / f"{PKG_NAME}.tar.zst"
+        subprocess.run(["tar", "-C", str(DIST), "--zstd", "-cf", str(tar), PKG_NAME], check=True)
+        print(f"{tar.relative_to(ROOT)}: {tar.stat().st_size / 1e6:.1f} MB")
+        z = DIST / f"{PKG_NAME}.zip"
+        with _zf.ZipFile(z, "w", _zf.ZIP_DEFLATED, compresslevel=6) as zf:
+            zf.write(pkg / LIBNOITA, f"{PKG_NAME}/{LIBNOITA}")
+            zf.write(pkg / "manifest.json", f"{PKG_NAME}/manifest.json")
+        print(f"{z.relative_to(ROOT)}: {z.stat().st_size / 1e6:.1f} MB")
+    return pkg
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lto", choices=("thin", "off"), default="thin")
     ap.add_argument("--no-apk", action="store_true", help="stop after libmain.so")
+    ap.add_argument("--library", action="store_true",
+                    help="produce a standalone Android ARM64 game package (dist/noita-android-arm64/): "
+                         "libnoita.so + manifest.json; implies --no-apk")
+    ap.add_argument("--package", action="store_true", help="with --library: also write .tar.zst and .zip archives")
+    ap.add_argument("--checksum", action="store_true", help="with --library: also write a sha256 sidecar")
+    ap.add_argument("--jobs", type=int, default=0, help="parallel compile jobs (default: cpu count)")
+    ap.add_argument("--no-fmod", action="store_true",
+                    help="skip FMOD even when .local-deps/fmod has it (the game runs silent)")
     ap.add_argument("--pgo", choices=("gen", "use"), help="gen: writes its profile to PGO_RAW on the device; use: PGO_DATA")
     args = ap.parse_args()
     if not os.environ.get("NOITA_DIR"):
@@ -238,7 +303,7 @@ def main():
     srcs = sources()
     newer_than = deps_mtime(" ".join([*target.cc(), *lto, *pgo]))
     t1 = time.time()
-    with mp.Pool(os.cpu_count()) as pool:
+    with mp.Pool(args.jobs or os.cpu_count()) as pool:
         done = pool.map(compile_one, [(s, lto, pgo, newer_than) for s in srcs])
     objs = [o for o, _ in done]
     t2 = time.time()
@@ -249,11 +314,15 @@ def main():
     print(f"bridges: SDL {n_sdl} thunks, GL {n_gl} generated of {len(bridged)}; {len(srcs)} sources, "
           f"{sum(c for _, c in done)} compiled; "
           f"compile {t2 - t1:.0f}s, link {t3 - t2:.0f}s; libmain.so {libmain.stat().st_size / 1e6:.1f} MB")
-    staged = stage(libmain)
+    staged = stage(libmain, want_fmod=not args.no_fmod)
     print("jniLibs:", ", ".join(staged))
     write_build_info(Path(os.environ["NOITA_DIR"]), fmod_staged="libfmodstudio.so" in staged)
     if not make_icon(Path(os.environ["NOITA_DIR"])):
         print("no data/icon.bmp in NOITA_DIR: the app gets Android's default icon")
+    if args.library:
+        package_library(libmain, Path(os.environ["NOITA_DIR"]), fmod_staged="libfmodstudio.so" in staged,
+                        want_package=args.package, want_checksum=args.checksum)
+        return
     if args.no_apk:
         return
     subprocess.run(["./gradlew", "-q", "assembleDebug"], cwd=ROOT / "android", check=True)

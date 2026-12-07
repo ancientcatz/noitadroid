@@ -1,0 +1,88 @@
+name: ci
+
+# Public CI for the lightweight runtime: builds the runtime APK (no game code, no toolchain),
+# asserts the compiler toolchain is absent from the APK, and asserts ABI filtering (arm64-v8a only).
+# Proprietary GOG game data is never used here; the full recompilation pipeline (tools/check.sh,
+# build_game.py) needs the user's own GOG installer and runs locally or in the GHCR image.
+on:
+  push:
+    branches: [feat/external-game-library, android]
+  pull_request:
+    branches: [feat/external-game-library]
+permissions:
+  contents: read
+env:
+  NDK_VERSION: 29.0.14206865
+  SDK_PLATFORM: android-36
+  BUILD_TOOLS: 36.0.0
+jobs:
+  runtime-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/install.sh | sh
+      - name: Install host build deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld cmake ninja-build make \
+            libsdl2-dev libgles-dev libegl-dev innoextract zstd xz-utils
+      - name: Set up Android SDK + NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;${SDK_PLATFORM} build-tools;${BUILD_TOOLS} ndk;${NDK_VERSION}"
+      - name: Configure SDK/NDK for the build
+        run: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
+          ln -sf "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" .local-deps/ndk
+          mkdir -p .local-deps
+      - name: Cache deps.sh (gl4es + SDL2)
+        uses: actions/cache@v4
+        with:
+          path: .local-deps/src .local-deps/build
+          key: deps-${{ runner.os }}-${{ hashFiles('tools/android/deps.sh') }}
+      - name: Build gl4es + SDL2 for arm64
+        run: tools/android/deps.sh
+      - name: Syntax-check build scripts
+        run: |
+          python -m py_compile tools/android/build_game.py tools/android/build_runtime.py \
+            tools/android/build_app.py tools/android/build_toolchain.py tools/build_all.py tools/discover.py
+      - name: Build D8 (asset for FMOD import in the lightweight APK)
+        run: uv run tools/android/build_toolchain.py d8
+      - name: Build the lightweight runtime APK
+        run: uv run tools/android/build_runtime.py
+      - name: Assert the compiler toolchain is absent from the APK
+        run: |
+          set -e
+          APK=$(ls build/android-runtime/noitadroid*.apk)
+          echo "APK: $APK ($(du -h "$APK" | cut -f1))"
+          if unzip -l "$APK" | grep -E 'libnd_|libnd_llvm|libnd_ld|libnd_python|libcapstone|libnd_innoextract|toolchain\.zip|kit\.zip|libpython'; then
+            echo "ERROR: compiler toolchain found in the lightweight APK"; exit 1
+          fi
+          echo "OK: no compiler toolchain in the APK"
+      - name: Assert ABI filtering (arm64-v8a only)
+        run: |
+          set -e
+          APK=$(ls build/android-runtime/noitadroid*.apk)
+          ABIS=$(unzip -l "$APK" | grep -oE 'lib/[^/]+/' | sort -u)
+          echo "ABIs: $ABIS"
+          [ "$(echo "$ABIS" | tr -d ' ')" = "lib/arm64-v8a/" ] || { echo "ERROR: unexpected ABI"; exit 1; }
+          echo "OK: only arm64-v8a"
+      - name: Assert runtime components are present
+        run: |
+          set -e
+          APK=$(ls build/android-runtime/noitadroid*.apk)
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libSDL2.so' || { echo "missing libSDL2.so"; exit 1; }
+          unzip -l "$APK" | grep -q 'assets/d8.jar' || { echo "missing assets/d8.jar"; exit 1; }
+          unzip -l "$APK" | grep -q 'assets/noitadroid.properties' || { echo "missing noitadroid.properties"; exit 1; }
+          echo "OK: runtime components present"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: noitadroid-runtime-debug-apk
+          path: build/android-runtime/noitadroid*.apk
+          retention-days: 14

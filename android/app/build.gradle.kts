@@ -15,7 +15,15 @@ plugins {
 
 val repo = rootDir.parentFile
 val public = providers.gradleProperty("noitadroid.public").isPresent
-val stage = repo.resolve(if (public) "build/android-app" else "build/android")
+val runtime = providers.gradleProperty("noitadroid.runtime").isPresent
+// stage dir: build/android-app (public, toolchain) | build/android-runtime (lightweight, imports game code)
+//          | build/android (dev, game baked in). See docs/research/android-build-configuration.md.
+val stageName = when {
+    public -> "build/android-app"
+    runtime -> "build/android-runtime"
+    else -> "build/android"
+}
+val stage = repo.resolve(stageName)
 val iconRes = stage.resolve("res")
 val releaseKey = repo.resolve(".local-deps/keys/release.properties")
 
@@ -76,5 +84,7 @@ android {
 }
 
 dependencies {
-    if (!public) implementation(fileTree(repo.resolve(".local-deps/fmod/api/core/lib")) { include("fmod.jar") })
+    // fmod.jar (FMOD's Java side) is baked in only for the dev variant (build/android) when the builder staged FMOD.
+    // The public and runtime variants import FMOD at runtime (FmodImport dexes fmod.jar with D8).
+    if (!public && !runtime) implementation(fileTree(repo.resolve(".local-deps/fmod/api/core/lib")) { include("fmod.jar") })
 }

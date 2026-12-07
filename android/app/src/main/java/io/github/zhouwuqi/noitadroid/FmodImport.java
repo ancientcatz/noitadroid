@@ -109,10 +109,8 @@ final class FmodImport {
         if (v >> 8 != 0x201) throw new IOException(c.getString(R.string.fmod_wrong_version, version));
 
         Properties p = NativeBuild.properties(c);
-        File toolchain = new File(c.getFilesDir(), "toolchain");
-        NativeBuild.extract(c, "toolchain.zip", toolchain, p.getProperty("toolchain.version", "?"));
         File dex = new File(tmp, DEX);
-        d8(c, new File(toolchain, "d8.jar"), new File(tmp, "fmod.jar"), dex);
+        d8(c, d8Jar(c, p), new File(tmp, "fmod.jar"), dex);
         if (!dex.isFile()) throw new IOException("D8 wrote nothing");
         dex.setReadOnly();  // Android 14 loads no code from a writable file
         NativeBuild.write(new File(tmp, "version"), version);
@@ -183,6 +181,35 @@ final class FmodImport {
         int end = at;
         while (end < at + len && h[end] != 0) end++;
         return new String(h, at, end - at, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Where D8 is. The public/developer variant has it in the extracted toolchain (assets/toolchain.zip);
+     * the lightweight variant has no toolchain, so D8 is bundled as assets/d8.jar and extracted once to
+     * files/d8/d8.jar. Either way the result is a read-only jar d8() can load.
+     */
+    private static File d8Jar(Context c, Properties p) throws IOException {
+        File toolchain = new File(c.getFilesDir(), "toolchain");
+        File fromToolchain = new File(toolchain, "d8.jar");
+        if (fromToolchain.isFile()) return fromToolchain;
+        try {
+            NativeBuild.extract(c, "toolchain.zip", toolchain, p.getProperty("toolchain.version", "?"));
+            if (fromToolchain.isFile()) return fromToolchain;
+        } catch (IOException full) {
+            // Lightweight variant: no toolchain.zip asset -- fall through to the bundled d8.jar.
+        }
+        File d8Dir = new File(c.getFilesDir(), "d8");
+        File out = new File(d8Dir, "d8.jar");
+        if (!out.isFile()) {
+            if (!d8Dir.exists() && !d8Dir.mkdirs()) throw new IOException("can't create " + d8Dir);
+            try (InputStream in = c.getAssets().open("d8.jar");
+                 OutputStream o = new FileOutputStream(out)) {
+                byte[] buf = new byte[1 << 16];
+                for (int n; (n = in.read(buf)) > 0; ) o.write(buf, 0, n);
+            }
+            out.setReadOnly();
+        }
+        return out;
     }
 
     /** fmod.jar into dex (out: a jar with classes.dex), with D8 loaded from the toolchain. */

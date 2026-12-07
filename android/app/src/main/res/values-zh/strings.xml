@@ -129,6 +129,28 @@
     <string name="native_old">这个版本的 App 需要重新构建游戏代码（大约 16 分钟）。</string>
     <string name="native_other">现有的游戏代码是用另一份游戏构建的，请用这一份重新构建。</string>
     <string name="native_action">在本机构建</string>
+    <!-- 轻量版：游戏代码通过导入而非在本机构建（GameInstall/GameImport） -->
+    <string name="native_imported_ok">已导入游戏代码，版本 %1$s。App 直接运行它，无需在本机构建。</string>
+    <string name="native_imported_missing">还没有游戏代码。请在电脑上运行 tools/android/build_game.py --library 生成安装包，再把 .zip 传到这台设备并导入。</string>
+    <string name="native_imported_action">导入安装包…</string>
+    <string name="native_imported_switch">切换安装…</string>
+    <string name="native_installments_title">已安装的游戏代码</string>
+    <string name="native_installments_hint">点选一个作为当前使用的安装。</string>
+    <string name="native_installments_active">· 当前</string>
+    <string name="gamepkg_importing">正在导入游戏安装包 %1$s…</string>
+    <string name="gamepkg_imported">已导入游戏代码（版本 %1$s），并设为当前安装。</string>
+    <string name="gamepkg_failed">导入失败：%1$s</string>
+    <string name="gamepkg_no_manifest">安装包里没有 manifest.json</string>
+    <string name="gamepkg_no_lib">安装包里没有 libnoita.so</string>
+    <string name="gamepkg_bad_manifest">manifest 不是有效的 JSON</string>
+    <string name="gamepkg_bad_format">manifest 格式版本 %1$d 不受支持（本 App 需要 1）</string>
+    <string name="gamepkg_wrong_platform">安装包的目标平台是“%1$s”，不是 Android</string>
+    <string name="gamepkg_wrong_arch">安装包的架构是“%1$s”，不是 arm64-v8a</string>
+    <string name="gamepkg_min_api">安装包需要 Android API %1$d；本设备只有 %2$d</string>
+    <string name="gamepkg_abi_mismatch">安装包对应 App 接口版本 %1$d；本 App 是 %2$d（请重新生成安装包，或更新 App）</string>
+    <string name="gamepkg_wrong_version">安装包对应 Noita 版本 %1$s；本 App 需要 %2$s</string>
+    <string name="gamepkg_bad_elf">libnoita.so 不是有效的 Android ARM64 库：%1$s</string>
+    <string name="gamepkg_stage_fail">无法把安装包写入 App 的存储</string>
     <string name="build_confirm_title">构建游戏代码？</string>
     <string name="build_confirm">App 会把你的 noita.exe 转换成这台设备能运行的代码，大约 16 分钟。期间处理器满负荷运行，设备会发热，最好取下保护壳。可以切到别的 App，但不要从最近任务里关掉 Noita。构建中断的话，下次会从中断处继续。</string>
     <string name="build_confirm_installer">App 会先把 GOG 的安装包解包到「内部存储/noitadroid/Noita」（大约 3 分钟，1.7 GB），再把你的 noita.exe 转换成这台设备能运行的代码（大约 16 分钟）。期间处理器满负荷运行，设备会发热，最好取下保护壳。可以切到别的 App，但不要从最近任务里关掉 Noita。中断的话，下次会从中断处继续。</string>
@@ -158,7 +180,7 @@
     <!-- 用户选择的文件、导入 FMOD、解包后的安装包 -->
     <string name="choose_file">选择文件…</string>
     <string name="pick_no_picker">这台设备没有文件选择器。</string>
-    <string name="pick_unknown">App 用不了 %1$s。请选择 GOG 的安装包（setup_noita_….exe）、游戏文件夹里的 noita.exe，或者 FMOD 的 Android 版压缩包。</string>
+    <string name="pick_unknown">App 用不了 %1$s。请选择游戏安装包（build_game.py --library 生成的 .zip）、GOG 的安装包（setup_noita_….exe）、游戏文件夹里的 noita.exe，或者 FMOD 的 Android 版压缩包。</string>
     <string name="pick_no_path">App 没法从那里打开 %1$s，请从存储自己的文件夹（内部存储或存储卡）里选择。</string>
     <string name="files_installer_left">GOG 的安装包还在 %1$s（%2$s），游戏已经不需要它了。</string>
     <string name="files_installer_delete">删除安装包</string>

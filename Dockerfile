@@ -1,0 +1,72 @@
+# syntax=docker/dockerfile:1.6
+# Reproducible build image for noitadroid: Linux recompilation (PE -> C -> ARM64) and the Android APK build.
+# Carries NO game data. Large components (the NDK) ship as .tar.xz and are extracted by docker/entrypoint.sh
+# on first run, to keep the published image small (one compressed copy).
+#
+# Build: docker build -t ghcr.io/ancientcatz/noitadroid:latest .
+# Run:   docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/ancientcatz/noitadroid:latest bash
+ARG NDK_VERSION=29.0.14206865
+ARG SDK_PLATFORM=android-36
+ARG BUILD_TOOLS=36.0.0
+
+# --- stage 1: the Android SDK + NDK (as a .tar.xz) ---
+FROM ubuntu:24.04 AS sdk
+ARG NDK_VERSION
+ARG SDK_PLATFORM
+ARG BUILD_TOOLS
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        wget unzip ca-certificates xz-utils tar zstd && \
+    rm -rf /var/lib/apt/lists/*
+WORKDIR /opt
+# Android cmdline-tools -> SDK
+RUN wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O cmdtools.zip && \
+    unzip -q cmdtools.zip -d /opt/android-sdk && \
+    mv /opt/android-sdk/cmdline-tools/bin /opt/android-sdk/cmdline-tools-tmp && \
+    mkdir -p /opt/android-sdk/cmdline-tools/latest && \
+    mv /opt/android-sdk/cmdline-tools-tmp /opt/android-sdk/cmdline-tools/latest/bin && \
+    rmdir /opt/android-sdk/cmdline-tools-tmp 2>/dev/null || true && rm cmdtools.zip
+ENV ANDROID_SDK_ROOT=/opt/android-sdk
+ENV ANDROID_HOME=/opt/android-sdk
+ENV PATH="${PATH}:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools"
+RUN yes | sdkmanager --licenses >/dev/null 2>&1 || true && \
+    sdkmanager "platform-tools" "platforms;${SDK_PLATFORM}" "build-tools;${BUILD_TOOLS}"
+# The NDK: download, extract once to repackage as .tar.xz (NOT left extracted in the image).
+RUN wget -q "https://dl.google.com/android/repository/android-ndk-r29b-linux.zip" -O ndk.zip && \
+    unzip -q ndk.zip -d /opt && \
+    mv /opt/android-ndk-r29b "/opt/ndk-${NDK_VERSION}" && \
+    rm ndk.zip && \
+    mkdir -p /opt/archives && \
+    tar -cJf /opt/archives/ndk.tar.xz -C /opt "ndk-${NDK_VERSION}" && \
+    rm -rf "/opt/ndk-${NDK_VERSION}"
+
+# --- stage 2: the final image ---
+FROM ubuntu:24.04 AS runtime
+ARG NDK_VERSION
+LABEL org.opencontainers.image.title="noitadroid build image" \
+      org.opencontainers.image.description="Reproducible environment for Noita recompilation (Linux -> Android ARM64) and the noitadroid APK build." \
+      org.opencontainers.image.source="https://github.com/ancientcatz/noitadroid"
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        clang lld cmake ninja-build make git innoextract zstd xz-utils unzip zip ca-certificates curl wget \
+        libsdl2-dev libgles-dev libegl-dev libgl1-mesa-dev \
+        openjdk-17-jdk-headless \
+        python3 python3-pip python3-venv && \
+    rm -rf /var/lib/apt/lists/*
+# uv (manages Python 3.13, which the project requires: pyproject requires-python >=3.13)
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh && \
+    /root/.local/bin/uv python install 3.13
+ENV PATH="/root/.local/bin:${PATH}"
+# Android SDK from stage 1 (already extracted, small enough)
+COPY --from=sdk /opt/android-sdk /opt/android-sdk
+ENV ANDROID_SDK_ROOT=/opt/android-sdk
+ENV ANDROID_HOME=/opt/android-sdk
+ENV ANDROID_NDK_HOME=/opt/ndk-${NDK_VERSION}
+ENV PATH="${PATH}:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools"
+# The NDK as a .tar.xz -- the entrypoint extracts it on first run.
+COPY --from=sdk /opt/archives/ndk.tar.xz /opt/archives/ndk.tar.xz
+# The entrypoint: extracts the NDK if needed, exports env, runs the command.
+COPY docker/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["bash"]

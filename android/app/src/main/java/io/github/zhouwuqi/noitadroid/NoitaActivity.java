@@ -191,11 +191,13 @@ public class NoitaActivity extends SDLActivity implements GameDrawer.Host {
     }
 
     /**
-     * The game's code built on this device (NativeBuild) lives in the app's own storage. When it's there it runs
-     * instead of an APK's libmain.so; an APK without one needs it.
+     * The library to load: an imported installation (GameInstall, when active), else the game code
+     * built on this device (NativeBuild), else a non-existent file (so the APK's libmain.so is used,
+     * the dev build with the game inside). loadLibraries System.load's this path, and
+     * getMainSharedObject points SDL's SDL_main at it -- the same path for all three modes.
      */
     static File localGame(android.content.Context c) {
-        return NativeBuild.gameLib(c);
+        return GameInstall.activeLib(c);
     }
 
     /**
