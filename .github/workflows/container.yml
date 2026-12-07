@@ -85,5 +85,8 @@ jobs:
             test -d /opt/deps/src/gl4es && echo "gl4es source present"
             test -f /opt/deps/build/SDL2/libSDL2.so && echo "SDL2 built"
             test -f /opt/deps/build/gl4es/obj/local/arm64-v8a/libGL.a && echo "gl4es (arm64) built"
+            command -v cc && cc --version | head -1
+            test -f /opt/archives/ndk.tar.zst && echo "NDK archive is .tar.zst"
+            noitadroid-build --help | head -1
             ./gradlew --version 2>&1 | head -3
           '

@@ -8,7 +8,7 @@ set -euo pipefail
 
 NDK_VERSION="${NDK_VERSION:-29.0.14206865}"
 NDK_HOME="${ANDROID_NDK_HOME:-/opt/android-sdk/ndk/${NDK_VERSION}}"
-NDK_ARCHIVE="/opt/archives/ndk.tar.xz"
+NDK_ARCHIVE="/opt/archives/ndk.tar.zst"
 
 extract_if_needed() {
     local archive="$1" dest="$2" marker="$2/.installed"
@@ -21,7 +21,7 @@ extract_if_needed() {
     fi
     echo "[entrypoint] extracting $(basename "$archive") -> $dest" >&2
     mkdir -p "$(dirname "$dest")"
-    tar -xJf "$archive" -C "$(dirname "$dest")"
+    tar -xf "$archive" -C "$(dirname "$dest")"
     if [ ! -d "$dest" ]; then
         echo "[entrypoint] ERROR: extraction did not produce $dest" >&2
         exit 1

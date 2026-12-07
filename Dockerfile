@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1.6
 # Reproducible build image for noitadroid: Linux recompilation (PE -> C -> ARM64) and the Android APK build.
-# Carries NO game data. Large components (the NDK) ship as .tar.xz and are extracted by docker/entrypoint.sh
-# on first run. gl4es + SDL2 are pre-built (tools/android/deps.sh) and auto-linked into a mounted repo, so
-# `uv run tools/build_all.py` works without a manual deps.sh.
+# Carries NO game data. Large components (the NDK) ship as .tar.zst and are extracted by docker/entrypoint.sh
+# on first run. gl4es + SDL2 are pre-built (tools/android/deps.sh) and auto-linked into a mounted repo, and
+# `noitadroid-build` runs the whole pipeline in one command.
 #
 # Build: docker build -t ghcr.io/ancientcatz/noitadroid:latest .
-# Run:   docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/ancientcatz/noitadroid:latest bash
+# Run:   docker run --rm -v "$PWD:/workspace" -w /workspace ghcr.io/ancientcatz/noitadroid:latest noitadroid-build
 ARG NDK_VERSION=29.0.14206865
 ARG SDK_PLATFORM=android-36
 ARG BUILD_TOOLS=36.0.0
@@ -43,10 +43,11 @@ COPY tools/android/deps.sh /opt/deps-build/tools/android/deps.sh
 RUN mkdir -p /opt/deps-build/.local-deps && \
     ln -s /opt/android-sdk/ndk/${NDK_VERSION} /opt/deps-build/.local-deps/ndk && \
     cd /opt/deps-build && tools/android/deps.sh
-# Repackage the NDK as .tar.xz and remove the extracted copy (one compressed copy in the image).
+# Repackage the NDK as .tar.zst and remove the extracted copy (one compressed copy in the image).
+# zstd is far faster than xz for both compression and the entrypoint's first-run extraction.
 RUN NDK_DIR="/opt/android-sdk/ndk/${NDK_VERSION}" && \
     mkdir -p /opt/archives && \
-    tar --use-compress-program="xz -T0 -1" -cf /opt/archives/ndk.tar.xz \
+    tar --zstd -cf /opt/archives/ndk.tar.zst \
         -C "$(dirname "$NDK_DIR")" "$(basename "$NDK_DIR")" && \
     rm -rf "$NDK_DIR"
 
@@ -60,6 +61,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         clang lld cmake ninja-build make git innoextract zstd xz-utils unzip zip ca-certificates curl wget \
         libsdl2-dev libgles-dev libegl-dev libgl1-mesa-dev rsync \
+        build-essential \
         openjdk-17-jdk-headless \
         python3 python3-pip python3-venv && \
     rm -rf /var/lib/apt/lists/*
@@ -77,10 +79,11 @@ ENV PATH="${PATH}:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/pla
 # Pre-built gl4es + SDL2 (auto-linked into a mounted repo by the entrypoint).
 COPY --from=sdk /opt/deps-build/.local-deps/src /opt/deps/src
 COPY --from=sdk /opt/deps-build/.local-deps/build /opt/deps/build
-# The NDK as a .tar.xz -- the entrypoint extracts it on first run.
-COPY --from=sdk /opt/archives/ndk.tar.xz /opt/archives/ndk.tar.xz
-# The entrypoint: extracts the NDK, links deps into a mounted repo, exports env, runs the command.
+# The NDK as a .tar.zst -- the entrypoint extracts it on first run.
+COPY --from=sdk /opt/archives/ndk.tar.zst /opt/archives/ndk.tar.zst
+# The single-build convenience script (noitadroid-build) + the entrypoint.
+COPY docker/build.sh /usr/local/bin/noitadroid-build
 COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN chmod +x /usr/local/bin/noitadroid-build /entrypoint.sh
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["bash"]
