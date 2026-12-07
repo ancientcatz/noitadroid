@@ -31,7 +31,7 @@ JNI = OUT / "jniLibs/arm64-v8a"
 ASSETS = OUT / "assets"
 SDL2 = target.DEPS / "build/SDL2/libSDL2.so"
 LIBCXX = target.NDK / "toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
-D8_JAR = target.DEPS / "toolchain/assets/d8.jar"
+D8_JAR = target.DEPS / "toolchain/assets/toolchain/d8.jar"  # build_toolchain.ASSETS = OUT/"assets/toolchain"
 DATA_WAK_SIZE = 42467033  # GOG 20250125-1640's data/data.wak (mirrors build_app.py)
 
 
