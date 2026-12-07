@@ -38,9 +38,9 @@ jobs:
           packages: "platform-tools platforms;${{ env.SDK_PLATFORM }} build-tools;${{ env.BUILD_TOOLS }} ndk;${{ env.NDK_VERSION }}"
       - name: Configure SDK/NDK for the build
         run: |
+          mkdir -p .local-deps
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
           ln -sf "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" .local-deps/ndk
-          mkdir -p .local-deps
       - name: Cache deps.sh (gl4es + SDL2)
         uses: actions/cache@v4
         with:
