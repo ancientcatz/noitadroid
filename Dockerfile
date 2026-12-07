@@ -34,10 +34,12 @@ RUN yes | sdkmanager --licenses >/dev/null 2>&1 || true && \
     sdkmanager "platform-tools" "platforms;${SDK_PLATFORM}" "build-tools;${BUILD_TOOLS}"
 # The NDK: install via sdkmanager (handles the exact version), then repackage as .tar.xz and remove the
 # extracted copy, so the published image carries one compressed copy (extracted by the entrypoint on first run).
+# Parallel, fast-level xz (-T0 -1): recompressing ~3 GB on one thread at the default -6 takes too long for CI.
 RUN yes | sdkmanager "ndk;${NDK_VERSION}" >/dev/null 2>&1 && \
     NDK_DIR="/opt/android-sdk/ndk/${NDK_VERSION}" && \
     mkdir -p /opt/archives && \
-    tar -cJf /opt/archives/ndk.tar.xz -C "$(dirname "$NDK_DIR")" "$(basename "$NDK_DIR")" && \
+    tar --use-compress-program="xz -T0 -1" -cf /opt/archives/ndk.tar.xz \
+        -C "$(dirname "$NDK_DIR")" "$(basename "$NDK_DIR")" && \
     rm -rf "$NDK_DIR"
 
 # --- stage 2: the final image ---
