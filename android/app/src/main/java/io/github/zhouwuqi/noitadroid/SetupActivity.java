@@ -420,12 +420,13 @@ public class SetupActivity extends Activity implements NativeBuild.Listener {
             } catch (Exception e) {
                 r = new GameImport.Result(null, e.getMessage() != null ? e.getMessage() : e.toString());
             }
+            final GameImport.Result fr = r;
             runOnUiThread(() -> {
                 importing = false;
-                if (r.error != null) {
-                    message(getString(R.string.gamepkg_failed, r.error), BAD);
+                if (fr.error != null) {
+                    message(getString(R.string.gamepkg_failed, fr.error), BAD);
                 } else {
-                    message(getString(R.string.gamepkg_imported, r.version), GOOD);
+                    message(getString(R.string.gamepkg_imported, fr.version), GOOD);
                 }
                 show();
             });

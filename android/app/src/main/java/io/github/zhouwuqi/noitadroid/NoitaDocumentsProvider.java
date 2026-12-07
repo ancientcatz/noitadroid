@@ -8,6 +8,7 @@ import android.os.CancellationSignal;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
+import android.provider.DocumentsContract.Root;
 import android.provider.DocumentsProvider;
 import android.webkit.MimeTypeMap;
 
@@ -31,6 +32,11 @@ public final class NoitaDocumentsProvider extends DocumentsProvider {
     private static final String[] DEFAULT_PROJECTION = new String[]{
             Document.COLUMN_DOCUMENT_ID, Document.COLUMN_MIME_TYPE, Document.COLUMN_DISPLAY_NAME,
             Document.COLUMN_LAST_MODIFIED, Document.COLUMN_FLAGS, Document.COLUMN_SIZE};
+
+    @Override
+    public boolean onCreate() {
+        return rootDir().isDirectory();  // the app's files/ dir always exists
+    }
 
     private File rootDir() {
         return getContext().getFilesDir();
@@ -80,15 +86,18 @@ public final class NoitaDocumentsProvider extends DocumentsProvider {
 
     @Override
     public Cursor queryRoots(String[] projection) {
-        MatrixCursor c = new MatrixCursor(resolveProjection(projection));
+        MatrixCursor c = new MatrixCursor(new String[]{
+                Root.COLUMN_ROOT_ID, Root.COLUMN_FLAGS, Root.COLUMN_ICON, Root.COLUMN_TITLE,
+                Root.COLUMN_SUMMARY, Root.COLUMN_DOCUMENT_ID, Root.COLUMN_AVAILABLE_BYTES});
         MatrixCursor.RowBuilder row = c.newRow();
-        row.add(Document.COLUMN_DOCUMENT_ID, ROOT_ID);
-        row.add(Document.COLUMN_MIME_TYPE, Document.MIME_TYPE_DIR);
-        row.add(Document.COLUMN_DISPLAY_NAME, "noitadroid");
-        row.add(Document.COLUMN_FLAGS, Document.FLAG_DIR_SUPPORTS_CREATE | Document.FLAG_SUPPORTS_DELETE
-                | Document.FLAG_SUPPORTS_RENAME | Document.FLAG_SUPPORTS_IS_CHILD);
-        row.add(Document.COLUMN_ICON, R.mipmap.ic_app);
-        row.add(Document.COLUMN_SUMMARY, "App data: game code, saves, FMOD, logs");
+        row.add(Root.COLUMN_ROOT_ID, ROOT_ID);
+        row.add(Root.COLUMN_FLAGS, Root.FLAG_LOCAL_ONLY | Root.FLAG_SUPPORTS_CREATE
+                | Root.FLAG_SUPPORTS_RECENTS);
+        row.add(Root.COLUMN_ICON, R.mipmap.ic_app);
+        row.add(Root.COLUMN_TITLE, "noitadroid");
+        row.add(Root.COLUMN_SUMMARY, "App data: game code, saves, FMOD, logs");
+        row.add(Root.COLUMN_DOCUMENT_ID, ROOT_ID);
+        row.add(Root.COLUMN_AVAILABLE_BYTES, rootDir().getFreeSpace());
         return c;
     }
 
