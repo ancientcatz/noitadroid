@@ -35,7 +35,7 @@ jobs:
       - name: Set up Android SDK + NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;${SDK_PLATFORM} build-tools;${BUILD_TOOLS} ndk;${NDK_VERSION}"
+          packages: "platform-tools platforms;${{ env.SDK_PLATFORM }} build-tools;${{ env.BUILD_TOOLS }} ndk;${{ env.NDK_VERSION }}"
       - name: Configure SDK/NDK for the build
         run: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties

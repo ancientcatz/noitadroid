@@ -72,7 +72,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends clang lld cmake ninja-build make libsdl2-dev libgles-dev libegl-dev innoextract zstd xz-utils
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;${SDK_PLATFORM} build-tools;${BUILD_TOOLS} ndk;${NDK_VERSION}"
+          packages: "platform-tools platforms;${{ env.SDK_PLATFORM }} build-tools;${{ env.BUILD_TOOLS }} ndk;${{ env.NDK_VERSION }}"
       - run: |
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
           ln -sf "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" .local-deps/ndk
