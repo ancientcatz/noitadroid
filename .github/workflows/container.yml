@@ -32,11 +32,13 @@ jobs:
         run: |
           IMAGE_LC=$(echo "$IMAGE" | tr '[:upper:]' '[:lower:]')
           SHA=sha-$(git rev-parse --short HEAD)
-          TAGS=""
-          if [ "${{ github.ref_name }}" = "feat/external-game-library" ]; then TAGS="$TAGS -t $IMAGE_LC:latest"; fi
-          if [ "${{ github.ref_name }}" = "android" ] || [ "${{ github.ref_name }}" = "main" ]; then TAGS="$TAGS -t $IMAGE_LC:main"; fi
-          TAGS="$TAGS -t $IMAGE_LC:$SHA"
-          echo "tags=$TAGS" >> "$GITHUB_OUTPUT"
+          {
+            echo "tags<<EOF"
+            echo "$IMAGE_LC:$SHA"
+            if [ "${{ github.ref_name }}" = "feat/external-game-library" ]; then echo "$IMAGE_LC:latest"; fi
+            if [ "${{ github.ref_name }}" = "android" ] || [ "${{ github.ref_name }}" = "main" ]; then echo "$IMAGE_LC:main"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
           echo "image=$IMAGE_LC" >> "$GITHUB_OUTPUT"
       - name: Build and push
         uses: docker/build-push-action@v6

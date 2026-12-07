@@ -31,14 +31,13 @@ ENV ANDROID_HOME=/opt/android-sdk
 ENV PATH="${PATH}:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools"
 RUN yes | sdkmanager --licenses >/dev/null 2>&1 || true && \
     sdkmanager "platform-tools" "platforms;${SDK_PLATFORM}" "build-tools;${BUILD_TOOLS}"
-# The NDK: download, extract once to repackage as .tar.xz (NOT left extracted in the image).
-RUN wget -q "https://dl.google.com/android/repository/android-ndk-r29b-linux.zip" -O ndk.zip && \
-    unzip -q ndk.zip -d /opt && \
-    mv /opt/android-ndk-r29b "/opt/ndk-${NDK_VERSION}" && \
-    rm ndk.zip && \
+# The NDK: install via sdkmanager (handles the exact version), then repackage as .tar.xz and remove the
+# extracted copy, so the published image carries one compressed copy (extracted by the entrypoint on first run).
+RUN yes | sdkmanager "ndk;${NDK_VERSION}" >/dev/null 2>&1 && \
+    NDK_DIR="/opt/android-sdk/ndk/${NDK_VERSION}" && \
     mkdir -p /opt/archives && \
-    tar -cJf /opt/archives/ndk.tar.xz -C /opt "ndk-${NDK_VERSION}" && \
-    rm -rf "/opt/ndk-${NDK_VERSION}"
+    tar -cJf /opt/archives/ndk.tar.xz -C "$(dirname "$NDK_DIR")" "$(basename "$NDK_DIR")" && \
+    rm -rf "$NDK_DIR"
 
 # --- stage 2: the final image ---
 FROM ubuntu:24.04 AS runtime
