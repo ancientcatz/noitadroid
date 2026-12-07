@@ -16,7 +16,7 @@ ARG SDK_PLATFORM
 ARG BUILD_TOOLS
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        wget unzip ca-certificates xz-utils tar zstd && \
+        wget unzip ca-certificates xz-utils tar zstd openjdk-17-jre-headless && \
     rm -rf /var/lib/apt/lists/*
 WORKDIR /opt
 # Android cmdline-tools -> SDK
