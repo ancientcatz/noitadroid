@@ -63,7 +63,8 @@ ENV PATH="/root/.local/bin:${PATH}"
 COPY --from=sdk /opt/android-sdk /opt/android-sdk
 ENV ANDROID_SDK_ROOT=/opt/android-sdk
 ENV ANDROID_HOME=/opt/android-sdk
-ENV ANDROID_NDK_HOME=/opt/ndk-${NDK_VERSION}
+# The NDK lives at its sdkmanager path; the entrypoint extracts ndk.tar.xz here on first run.
+ENV ANDROID_NDK_HOME=/opt/android-sdk/ndk/${NDK_VERSION}
 ENV PATH="${PATH}:/opt/android-sdk/cmdline-tools/latest/bin:/opt/android-sdk/platform-tools"
 # The NDK as a .tar.xz -- the entrypoint extracts it on first run.
 COPY --from=sdk /opt/archives/ndk.tar.xz /opt/archives/ndk.tar.xz

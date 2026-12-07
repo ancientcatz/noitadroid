@@ -7,7 +7,7 @@
 set -euo pipefail
 
 NDK_VERSION="${NDK_VERSION:-29.0.14206865}"
-NDK_HOME="${ANDROID_NDK_HOME:-/opt/ndk-${NDK_VERSION}}"
+NDK_HOME="${ANDROID_NDK_HOME:-/opt/android-sdk/ndk/${NDK_VERSION}}"
 NDK_ARCHIVE="/opt/archives/ndk.tar.xz"
 
 extract_if_needed() {
