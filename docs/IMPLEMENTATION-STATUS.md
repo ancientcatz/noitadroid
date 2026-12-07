@@ -34,7 +34,7 @@ Legend: **IMPLEMENTED** (code pushed) · **BUILD-VERIFIED** (automated check pas
 | R8 / minification | DEFERRED | Kept `isMinifyEnabled=false` (reflection: `AppFactory`/`FmodImport`/SDL2/FMOD). Documented in `decisions/architecture-decisions.md` ADR-7 as a follow-up; the dominant size win is excluding the toolchain. |
 | `ci.yml` | BUILD-VERIFIED (green) | Builds the runtime APK; asserts the toolchain is absent, arm64-only, and runtime components present; uploads the public APK. |
 | `android-build.yml` | BUILD-VERIFIED (green) | Validates the `--library` surface and manifest writer; full recompile only on manual dispatch with a staged GOG install. |
-| `container.yml` + Dockerfile + entrypoint | IMPLEMENTED · VERIFY-PENDING | GHCR `ghcr.io/ancientcatz/noitadroid:{latest,sha-<commit>}`; NDK packaged as `.tar.xz` (parallel fast xz), extracted by `docker/entrypoint.sh` on first run. The image build runs in CI; the `verify` job checks the toolchain is usable. See the workflow run for the current status. |
+| `container.yml` + Dockerfile + entrypoint | BUILD-VERIFIED (green) | GHCR `ghcr.io/ancientcatz/noitadroid:{latest,sha-<commit>}`; NDK packaged as `.tar.xz` (parallel fast xz), extracted by `docker/entrypoint.sh` on first run. The image build runs in CI; the `verify` job checks the toolchain is usable. See the workflow run for the current status. |
 
 ## CI results (last checked)
 
@@ -42,9 +42,9 @@ Legend: **IMPLEMENTED** (code pushed) · **BUILD-VERIFIED** (automated check pas
   APK; only `arm64-v8a` is packaged; `libSDL2.so`, `assets/d8.jar`, `assets/noitadroid.properties` are present.
 - `android-build.yml` — **green**: `build_game.py --help` lists `--library/--package/--checksum/--no-fmod`;
   `device_build` constants (NATIVE_ABI=4, the GOG `20250125-1640` hashes) are correct.
-- `container.yml` — building; the GHCR image build is heavy (NDK install + `.tar.xz` repackage). The
-  `verify` job pulls the image and checks clang/lld/cmake/ninja/python/uv/innoextract/java + the NDK +
-  `gradlew --version`.
+- `container.yml` — **green**: `ghcr.io/ancientcatz/noitadroid:{latest,sha-<commit>}` builds and pushes;
+  the `verify` job pulls the image and confirms clang/lld/cmake/ninja/python/uv/innoextract/java + the NDK
+  (extracted by the entrypoint from `ndk.tar.xz`) + `gradlew --version` all work.
 
 ## What is NOT claimed
 
